@@ -61,3 +61,44 @@ AI-generated faces and deepfake videos are everywhere today. In this project, yo
 - [ ]  End-to-end face-extraction + Real/Fake classification pipeline (image + short video)
 - [ ]  Deployed Streamlit / HuggingFace Spaces web app
 - [ ]  GitHub repo with accuracy notes + 2-minute demo video
+
+
+---
+
+## 🧑‍💻 My Approach (Proposed Methodology)
+
+**Contributor:** <Hitesh> ([@hs797](https://github.com/hs797))
+
+> This is an initial draft and will be refined as I progress through the weeks.
+
+### Pipeline Overview
+1. **Input:** image or short video uploaded through the web app
+2. **Frame sampling (video):** extract N evenly spaced frames using OpenCV
+3. **Face detection and cropping:** MediaPipe Face Detector (MTCNN as a fallback or comparison)
+4. **Classification:** pre-trained deepfake classifier from HuggingFace, run on each cropped face
+5. **Aggregation (video):** combine per-frame scores (mean / max / majority vote) into one verdict
+6. **Output:** Real vs. AI-Manipulated label with a confidence score
+
+### Planned Tech Stack
+Python, OpenCV, MediaPipe, PyTorch, HuggingFace `transformers`, Streamlit (or Gradio)
+
+### Models to Explore
+- Primary: a pre-trained HuggingFace deepfake image classifier (to be finalized)
+- Comparison (Week 3): a second model, to compare accuracy and false positives
+
+### Evaluation Plan
+- Accuracy, precision, recall, F1-score, confusion matrix
+- Test on a small subset of FaceForensics++ / Celeb-DF / Kaggle deepfake data
+- Analyze failure cases (compression, lighting, side-profile faces)
+
+### Timeline
+| Week | Focus |
+|------|-------|
+| 1 | Setup, OpenCV and PyTorch basics, frame extraction and face cropping |
+| 2 | Run a pre-trained detector, build the Streamlit image app |
+| 3 | Video pipeline, score aggregation, model comparison, metrics |
+| 4 | Deploy to HuggingFace Spaces / Streamlit Cloud, demo video, final README |
+
+### Planned Extras (optional)
+- Grad-CAM heatmaps to highlight suspicious facial regions
+- Confidence threshold slider in the UI
