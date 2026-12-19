@@ -1,134 +1,64 @@
-"""Face extraction utilities for deepfake detection."""
-import cv2
+"""Face detection with the MediaPipe Tasks API."""
+
 import os
+import cv2
 import numpy as np
-from typing import List, Optional, Tuple
+import matplotlib.pyplot as plt
 import mediapipe as mp
+from mediapipe.tasks.python import vision, BaseOptions
+
+MODEL_PATH = "models/blaze_face_short_range.tflite"
 
 
-class FaceExtractor:
-    """Extract faces from images and videos using MediaPipe."""
+def create_detector(model_path=MODEL_PATH, min_confidence=0.5):
+    """Build a FaceDetector from the .tflite model."""
+    if not os.path.exists(model_path):                       # TODO 1
+        raise FileNotFoundError(f"Model file not found: {model_path}")
+    options = vision.FaceDetectorOptions(
+        base_options=BaseOptions(model_asset_path=model_path),
+        min_detection_confidence=min_confidence,
+    )
+    return vision.FaceDetector.create_from_options(options)
 
-    def __init__(self, min_detection_confidence: float = 0.5):
-        """Initialize the face extractor.
 
-        Args:
-            min_detection_confidence: Minimum confidence for face detection
-        """
-        self.mp_face_detection = mp.solutions.face_detection
-        self.mp_drawing = mp.solutions.drawing_utils
-        self.face_detector = self.mp_face_detection.FaceDetector(
-            min_detection_confidence=min_detection_confidence
-        )
+def detect_faces(detector, img_bgr):
+    """Return a list of (x, y, w, h, score) tuples, in pixels."""
+    rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)           # TODO 2
+    mp_image = mp.Image(                                     # TODO 3
+        image_format=mp.ImageFormat.SRGB,
+        data=np.ascontiguousarray(rgb),
+    )
+    result = detector.detect(mp_image)                       # TODO 4
 
-    def extract_faces_from_image(
-        self,
-        image_path: str,
-        output_dir: str,
-        min_confidence: float = 0.5
-    ) -> List[str]:
-        """Extract faces from a single image.
+    faces = []
+    for det in result.detections:                            # TODO 5
+        bb = det.bounding_box
+        score = det.categories[0].score
+        faces.append((bb.origin_x, bb.origin_y, bb.width, bb.height, score))
+    return faces                                             # empty list = no face
 
-        Args:
-            image_path: Path to input image
-            output_dir: Directory to save extracted faces
-            min_confidence: Minimum confidence threshold
 
-        Returns:
-            List of paths to extracted face images
-        """
-        os.makedirs(output_dir, exist_ok=True)
 
-        image = cv2.imread(image_path)
-        if image is None:
-            return []
+def draw_boxes(img_bgr, faces):
+    """Return a copy of the image with a rectangle and score on each face."""
+    out = img_bgr.copy()
+    for (x, y, w, h, score) in faces:
+        cv2.rectangle(out, (x, y), (x + w, y + h), (0, 255, 0), 2)          # TODO 6
+        cv2.putText(out, f"{score:.2f}", (x, max(y - 8, 15)),cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)               # TODO 7
+        print((w*h)/(img.shape[0]*img.shape[1]))
+    return out
 
-        image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
-        detections = self.face_detector.detect(image_rgb)
+if __name__ == "__main__":
+    img = cv2.imread("outputs/frames/frame_00080.jpg")   # change to your frame
+    detector = create_detector()
+    faces = detect_faces(detector, img)
+    print(f"Found {len(faces)} face(s):", faces)
 
-        face_paths = []
-        if detections.detections:
-            for idx, detection in enumerate(detections.detections):
-                bboxC = detection.location_data.relative_bounding_box
-                ih, iw, _ = image.shape
-
-                x = int(bboxC.xmin * iw)
-                y = int(bboxC.ymin * ih)
-                w = int(bboxC.width * iw)
-                h = int(bboxC.height * ih)
-
-                face_img = image[y:y+h, x:x+w]
-
-                if face_img.size > 0:
-                    face_path = os.path.join(
-                        output_dir,
-                        f"face_{idx:03d}_{os.path.basename(image_path)}"
-                    )
-                    cv2.imwrite(face_path, face_img)
-                    face_paths.append(face_path)
-
-        return face_paths
-
-    def extract_faces_from_video(
-        self,
-        video_path: str,
-        output_dir: str,
-        frame_interval: int = 1
-    ) -> List[str]:
-        """Extract faces from a video by processing frames.
-
-        Args:
-            video_path: Path to input video
-            output_dir: Directory to save extracted faces
-            frame_interval: Process every N-th frame
-
-        Returns:
-            List of paths to extracted face images
-        """
-        os.makedirs(output_dir, exist_ok=True)
-
-        cap = cv2.VideoCapture(video_path)
-        all_face_paths = []
-        frame_idx = 0
-
-        while True:
-            ret, frame = cap.read()
-            if not ret:
-                break
-
-            if frame_idx % frame_interval == 0:
-                image_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-
-                detections = self.face_detector.detect(image_rgb)
-
-                if detections.detections:
-                    ih, iw, _ = frame.shape
-
-                    for idx, detection in enumerate(detections.detections):
-                        bboxC = detection.location_data.relative_bounding_box
-
-                        x = int(bboxC.xmin * iw)
-                        y = int(bboxC.ymin * ih)
-                        w = int(bboxC.width * iw)
-                        h = int(bboxC.height * ih)
-
-                        face_img = frame[y:y+h, x:x+w]
-
-                        if face_img.size > 0:
-                            face_path = os.path.join(
-                                output_dir,
-                                f"face_{frame_idx:05d}_{idx:03d}.jpg"
-                            )
-                            cv2.imwrite(face_path, face_img)
-                            all_face_paths.append(face_path)
-
-            frame_idx += 1
-
-        cap.release()
-        return all_face_paths
-
-    def __del__(self):
-        """Clean up MediaPipe detector."""
-        if hasattr(self, 'face_detector'):
-            self.face_detector.close()
+    annotated = draw_boxes(img, faces)
+    os.makedirs("outputs/annotated", exist_ok=True)
+    cv2.imwrite("outputs/annotated/test_annotated.jpg", annotated)
+    plt.imshow(cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB))
+    plt.title(f"{len(faces)} face(s) detected")
+    plt.axis("off")
+    plt.show()
