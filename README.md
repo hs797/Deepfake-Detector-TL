@@ -102,3 +102,18 @@ Python, OpenCV, MediaPipe, PyTorch, HuggingFace `transformers`, Streamlit (or Gr
 ### Planned Extras (optional)
 - Grad-CAM heatmaps to highlight suspicious facial regions
 - Confidence threshold slider in the UI
+
+### Week 1 Notes
+### Image representation: 
+An image is a grid of pixels, stored as a NumPy array of shape (H, W, 3), with values 0-255 (uint8).
+The 3 channels are the colors. OpenCV orders them BGR, matplotlib expects RGB, so you convert with cv2.cvtColor.
+
+### Image operations:
+Resizing with cv2.resize, which takes (width, height).
+Cropping with NumPy slicing img[y1:y2, x1:x2] (rows first).
+What I saw when the plane was resized to 224x224 (the aspect ratio changed).
+
+### Image to Tensor:
+PyTorch expects (C, H, W), so permute(2, 0, 1) reorders (H, W, 3) to (3, H, W).
+Dividing by 255 scales values to the 0 to 1 range that models expect.
+
