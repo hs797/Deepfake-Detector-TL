@@ -1,59 +1,48 @@
-"""Video utilities for deepfake detection."""
-import cv2
+"""Video utilities: open a video and extract frames."""
+
 import os
-from typing import List, Optional
-from .image_ops import resize_image
+import cv2
+import matplotlib .pyplot as plt
 
 
-def extract_frames(
-    video_path: str,
-    output_dir: str,
-    frame_interval: int = 1
-) -> List[str]:
-    """Extract frames from a video file.
-
-    Args:
-        video_path: Path to the video file
-        output_dir: Directory to save extracted frames
-        frame_interval: Extract every N-th frame
-
-    Returns:
-        List of paths to extracted frame files
-    """
+def extract_frames(video_path, output_dir, every_n_seconds=1.0):
+    """Save one frame every `every_n_seconds` seconds. Returns the list of saved paths."""
     os.makedirs(output_dir, exist_ok=True)
 
-    cap = cv2.VideoCapture(video_path)
-    frame_paths = []
-    frame_idx = 0
+    cap = cv2.VideoCapture(video_path)       # TODO 1
+    if not cap.isOpened():
+        raise FileNotFoundError(f"Could not open video: {video_path}")
+    
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    interval = max(1, int(fps * every_n_seconds))            # TODO 2
 
+    saved = []
+    frame_idx = 0
     while True:
         ret, frame = cap.read()
-        if not ret:
+        if not ret:                 # TODO 3 video ended
             break
 
-        if frame_idx % frame_interval == 0:
-            frame_path = os.path.join(output_dir, f"frame_{frame_idx:05d}.jpg")
-            cv2.imwrite(frame_path, frame)
-            frame_paths.append(frame_path)
+        if frame_idx % interval == 0:                        # TODO 4
+            path = os.path.join(output_dir, f"frame_{frame_idx:05d}.jpg")
+            cv2.imwrite(path, frame)
+            saved.append(path)
 
         frame_idx += 1
 
     cap.release()
-    return frame_paths
+    return saved
 
 
-def get_video_properties(video_path: str) -> dict:
-    """Get video properties like frame count, fps, resolution."""
-    cap = cv2.VideoCapture(video_path)
-
-    props = {
-        "frame_count": int(cap.get(cv2.CAP_PROP_FRAME_COUNT)),
-        "fps": cap.get(cv2.CAP_PROP_FPS),
-        "width": int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
-        "height": int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
-        "duration": 0.0
-    }
-    props["duration"] = props["frame_count"] / props["fps"] if props["fps"] > 0 else 0.0
-
-    cap.release()
-    return props
+if __name__ == "__main__":
+    paths = extract_frames("data/sample_videos/test.mp4", "outputs/frames", every_n_seconds=1.0)
+    print(f"Saved {len(paths)} frames")
+    # TODO 5: show first 3 saved frames with matplotlib (remember BGR -> RGB)
+    for i, p in enumerate(paths[:3]):
+        img = cv2.imread(p)
+        rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+        plt.subplot(1, 3, i + 1)
+        plt.imshow(rgb)
+        plt.title(os.path.basename(p))
+        plt.axis("off")
+    plt.show()
