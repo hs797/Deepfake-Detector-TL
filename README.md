@@ -1,21 +1,33 @@
 # Deepfake Detector
 
+**Week 1 pipeline:** Input video → Frame extraction → Face detection → Face cropping → Saved face images
+
 ## Installation
 
-Clone the repository:
-
 ```bash
-git clone https://github.com/priyanshi-717/Deepfake-Detector-TL.git
+git clone https://github.com/hs797/Deepfake-Detector-TL
 cd Deepfake-Detector-TL
-```
-
-Install dependencies:
-
-```bash
+python3 -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
 ```
 
+The face detector model (`models/blaze_face_short_range.tflite`, ~224 KB) is committed in the repo. If it is missing, download it:
 
+```bash
+mkdir -p models
+curl -o models/blaze_face_short_range.tflite https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
+```
+
+## How to run
+
+```bash
+python src/face_extractor.py                                    # test.mp4, threshold 0.5
+python src/face_extractor.py data/sample_videos/multi_face.mp4  # another video
+python src/face_extractor.py data/sample_videos/no_face.mp4 0.6 # custom threshold
+```
+
+Results go to `outputs/frames/`, `outputs/annotated/` (boxes drawn) and `outputs/faces/` (cropped faces). Each run clears these folders. Test videos live in `data/sample_videos/` and are not committed.
 
 ### 📖 Detailed Description
 
@@ -103,10 +115,10 @@ Python, OpenCV, MediaPipe, PyTorch, HuggingFace `transformers`, Streamlit (or Gr
 - Grad-CAM heatmaps to highlight suspicious facial regions
 - Confidence threshold slider in the UI
 
-### Week 1 Notes
+## Week 1 Notes
 ### Image representation: 
 An image is a grid of pixels, stored as a NumPy array of shape (H, W, 3), with values 0-255 (uint8).
-The 3 channels are the colors. OpenCV orders them BGR, matplotlib expects RGB, so you convert with cv2.cvtColor.
+The 3 channels are the colors. OpenCV orders them BGR, matplotlib expects RGB, so I convert with cv2.cvtColor.
 
 ### Image operations:
 Resizing with cv2.resize, which takes (width, height).
@@ -116,4 +128,48 @@ What I saw when the plane was resized to 224x224 (the aspect ratio changed).
 ### Image to Tensor:
 PyTorch expects (C, H, W), so permute(2, 0, 1) reorders (H, W, 3) to (3, H, W).
 Dividing by 255 scales values to the 0 to 1 range that models expect.
+For my test image the tensor shape was (3, 414, 738).
 
+### Video processing
+The test video is 20 fps, 200 frames, 10 s. I save one frame every
+`interval = int(fps * seconds)` frames using `frame_idx % interval == 0`.
+With 0.5 s / 1 s / 2 s intervals this gave 20 / 10 / 5 frames.
+
+### Face detection and cropping
+I used the MediaPipe Tasks API with the BlazeFace short-range model, because
+`mp.solutions` is not available in the installed version (1.4.0). The detector is
+created once and reused for all frames. Boxes are in pixels `(x, y, w, h)`; crops add
+15% padding and are clamped to the image bounds. Frames with no face are logged as
+`[no face]` and skipped. Several faces in a frame are saved as `_face0`, `_face1`, ...
+
+### Results
+![Single face](assets/annotated_single_face.jpg)
+![Multiple faces](assets/multi_face_annotated.jpg)
+![No-face log](assets/no_face_log.png)
+![False positive on a hood](assets/false_positive_hood.jpg)
+
+| Threshold | no_face: frames with detections | multi_face: faces saved |
+|---|---|---|
+| 0.3 | 7 | 24 |
+| 0.4 | 3 | 19 |
+| 0.5 | 1 | 13 |
+| 0.6 | 0 | 9 |
+| 0.8 | 0 | 0 |
+
+Observations :
+- A close-up selfie scored 0.97; the group clip scored only 0.5 to 0.66.
+- A hooded jacket was detected as a face at 0.50 (false positive); 0.6 removed it.
+- At 0.3 the group clip found the most faces with no boxes on the painting or clothing, but the no-face clip had 7 false detections.
+- Masked faces scored lower; a man was detected more often after removing his mask.
+- No threshold was best for both clips, so I kept 0.5 as the default.
+
+### Concept notes
+**CNN:**
+A CNN works with small filters that slide across the image. 
+In my understanding, the early layers pick up simple things like edges, the later layers combine them into shapes, and the last layers decide the class. 
+The same filter is reused across the whole image, which is why CNNs suit image tasks so well.
+
+**Pre-trained models:** 
+A pre-trained model is one that someone has already trained on a huge dataset. 
+I can reuse it as it is, or fine-tune it on my own data, which is much cheaper than training from scratch because that needs far more data and compute. 
+The face detector I used in this project, BlazeFace, is a pre-trained model: I loaded it from a `.tflite` file and ran it without training anything.
