@@ -1,3 +1,9 @@
+"""Face detection, cropping and the full video -> faces pipeline.
+
+Usage:
+    python src/face_extractor.py [video_path] [min_confidence]
+"""
+
 import os
 import sys
 import cv2
@@ -8,7 +14,6 @@ from mediapipe.tasks.python import vision, BaseOptions
 from video_utils import extract_frames
 
 MODEL_PATH = "models/blaze_face_short_range.tflite"
-
 
 def create_detector(model_path=MODEL_PATH, min_confidence=0.5):
     """Build a FaceDetector from the .tflite model."""
@@ -108,4 +113,5 @@ def process_video(video_path, frames_dir="outputs/frames",
 
 if __name__ == "__main__":
     video = sys.argv[1] if len(sys.argv) > 1 else "data/sample_videos/test.mp4"
-    process_video(video)
+    conf = float(sys.argv[2]) if len(sys.argv) > 2 else 0.5
+    process_video(video, min_confidence=conf)
